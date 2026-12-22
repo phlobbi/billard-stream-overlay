@@ -7,6 +7,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Overlay />} />
+        <Route path="/overlay" element={<Overlay />} />
         <Route path="/control" element={<Control />} />
       </Routes>
     </BrowserRouter>

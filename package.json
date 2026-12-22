@@ -3,7 +3,8 @@
 	"version": "1.0.0",
 	"type": "module",
 	"scripts": {
-		"start": "concurrently \"vite --port 3000\" \"node state-server.js\""
+		"start": "concurrently \"vite --port 3000\" \"node state-server.js\"",
+		"build": "vite build"
 	},
 	"dependencies": {
 		"@tailwindcss/vite": "^4.2.1",

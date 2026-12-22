@@ -2,4 +2,7 @@ node_modules
 .DS_Store
 dist
 dist-ssr
+build
 *.local
+__pycache__/
+*.py[cod]

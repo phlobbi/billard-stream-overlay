@@ -1,69 +1,57 @@
-# Billiard Stream Overlay
+# Табло русского бильярда
 
-A real-time scoreboard overlay for billiard/pool streams for an internal event. Designed to be used as a browser source in OBS (or any similar streaming software), it displays a live scoreboard at the bottom of the screen that updates instantly as scores change.
+Windows-приложение для управления матчем из тёмной настольной панели. Локальный сервер передаёт состояние табло в OBS по WebSocket, а матч автоматически сохраняется в JSON в профиле пользователя.
 
-## How It Works
+## Запуск из исходного кода
 
-The project consists of three parts:
+Требуются Python 3.12 и Node.js/npm. Node.js нужен только для сборки существующего React-оверлея.
 
-- **Overlay** (`/`) — A transparent, full-width scoreboard pinned to the bottom of the screen. It shows each player's name and score along with a configurable center label (e.g. "VS"). Add this URL as a browser source in OBS.
-- **Control panel** (`/control`) — A dark web UI for managing the match in real time. You can edit player names, increment/decrement scores, reset scores, and change the center text.
-- **State server** (`state-server.js`) — A lightweight Express + WebSocket server running on port 3001. It holds the current match state in memory and pushes updates to all connected overlay clients instantly via WebSocket.
-
-## Folder Structure
-
-```
-billard-stream-overlay
-├── public/
-│   └── robots.txt
-├── src/
-│   ├── App.jsx          # Router: / → Overlay, /control → Control
-│   ├── Overlay.jsx      # OBS browser source overlay
-│   ├── Control.jsx      # Scoreboard control panel
-│   ├── index.jsx
-│   └── index.css
-├── state-server.js      # Express + WebSocket state server (port 3001)
-├── index.html
-├── package.json
-└── vite.config.js
+```powershell
+npm ci
+npm run build
+py -3.12 -m pip install -r requirements.txt
+py -3.12 main.py
 ```
 
-## Getting Started
+Для сборки автономного Windows EXE выполните `build.bat`. Скрипт собирает React-оверлей и включает его вместе с приложением в `build\release\PyramidScoreboard.exe`. На компьютере для запуска EXE Python и Node.js не требуются.
 
-Install dependencies:
+## Подключение OBS Studio
 
+1. Запустите `main.py` или `build\release\PyramidScoreboard.exe`.
+2. В OBS добавьте источник **Browser Source / Браузер**.
+3. Укажите URL `http://127.0.0.1:8765/overlay`.
+4. Установите размеры источника по размеру холста OBS (например, 1920 × 1080) и включите прозрачный фон.
+5. Оставьте приложение запущенным во время трансляции.
+
+Локальные адреса:
+
+- Табло: `http://127.0.0.1:8765/overlay`
+- WebSocket: `ws://127.0.0.1:8765/ws`
+- Состояние для проверки: `http://127.0.0.1:8765/state`
+
+Клиент WebSocket получает полный снимок при подключении; после изменений сервер сразу рассылает обновлённое состояние. При потере соединения оверлей переподключается автоматически.
+
+## Управление
+
+Панель по умолчанию на русском языке. Для каждого игрока доступны имя, шары и выигранные партии. Параметры матча включают турнир, этап, «игра до» и номер текущей партии. Кнопки позволяют начать следующую партию, сбросить шары или матч, поменять игроков, отменить последнее действие и показать/скрыть табло.
+
+| Клавиша | Действие |
+| --- | --- |
+| F1 / F2 | Игрок 1: шары +1 / −1 |
+| F3 / F4 | Игрок 2: шары +1 / −1 |
+| F5 | Показать / скрыть табло |
+| Ctrl+Z | Отменить действие |
+
+Отрицательные значения счёта не допускаются. «Следующая партия» увеличивает её номер и сбрасывает шары. «Сбросить матч» обнуляет шары и партии и возвращает номер партии к 1, сохраняя имена и параметры турнира.
+
+## Сохранение и оверлей
+
+Данные матча хранятся в `%APPDATA%\PyramidScoreboard\match.json` и восстанавливаются при следующем запуске. В WebSocket передаются только ключи `name1`, `name2`, `balls1`, `balls2`, `racks1`, `racks2`, `tournament`, `stage`, `visible`; значения `race_to` и `current_rack` сохраняются локально.
+
+Репозиторий не содержит `scoreboard_animated.html`. Поэтому OBS получает существующий React-оверлей из `src/Overlay.jsx`; его текущие разметка и стили не заменяются, изменена только интеграция данных. Это существующий вариант оформления, а не классический золотой дизайн. Его видимая часть показывает имена и счёт шаров; отображение партий, турнира, этапа и гонки до не добавлено, чтобы не менять визуальный оверлей.
+
+## Тесты
+
+```powershell
+py -3.12 -m unittest discover -s tests -v
 ```
-npm install
-```
-
-Start the entire stack with:
-
-```
-npm run start
-```
-
-This runs the Vite dev server on **http://localhost:3000** and the state server on **http://localhost:3001** concurrently.
-Make sure that these ports are not already in use.
-
-| URL                          | Purpose                              |
-| ---------------------------- | ------------------------------------ |
-| http://localhost:3000/       | Overlay — add as OBS browser source  |
-| http://localhost:3000/control | Control panel — manage the match    |
-
-## Usage with OBS
-
-1. Run `npm run start`.
-2. In OBS, add a **Browser Source** and set the URL to `http://localhost:3000/`.
-3. Set the browser source dimensions to match your canvas (e.g. 1920×1080) and enable **transparent background**.
-4. Open `http://localhost:3000/control` in a browser window to control the scoreboard live.
-
-> [!TIP]
-> If you plan to use OBS as a Virtual Camera and don't see it showing up in your devices, do the following:
->
-> 1. Use the [install script](https://obsproject.com/kb/virtual-camera-troubleshooting) provided in the OBS files.
-> 2. Restart your system.
-> 3. You should now be able to see the Virtual Camera once activated in OBS.
-
-## License
-
-This project is licensed under the terms of the [MIT license](LICENSE).

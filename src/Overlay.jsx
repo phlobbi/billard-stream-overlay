@@ -1,13 +1,31 @@
 import { useEffect, useState } from 'react';
 
-const STATE_URL = 'http://localhost:3001/state';
-const WS_URL = 'ws://localhost:3001';
-
 const defaultState = {
   p1: { name: 'Player 1', score: 0, ballType: null },
   p2: { name: 'Player 2', score: 0, ballType: null },
   centerText: 'VS',
+  visible: true,
 };
+
+function toOverlayState(payload) {
+  if (
+    !payload ||
+    typeof payload.name1 !== 'string' ||
+    typeof payload.name2 !== 'string' ||
+    !Number.isInteger(payload.balls1) ||
+    !Number.isInteger(payload.balls2) ||
+    typeof payload.visible !== 'boolean'
+  ) {
+    throw new Error('Received invalid scoreboard state');
+  }
+
+  return {
+    p1: { name: payload.name1, score: payload.balls1, ballType: null },
+    p2: { name: payload.name2, score: payload.balls2, ballType: null },
+    centerText: 'VS',
+    visible: payload.visible,
+  };
+}
 
 function BallIcon({ type }) {
   if (!type) return null;
@@ -59,22 +77,48 @@ export default function Overlay() {
   const [state, setState] = useState(defaultState);
 
   useEffect(() => {
-    fetch(STATE_URL)
-      .then((r) => r.json())
-      .then(setState)
-      .catch(() => {});
+    let active = true;
+    let reconnectTimer;
+    let reconnectDelay = 500;
+    let socket;
 
-    const ws = new WebSocket(WS_URL);
-    ws.onmessage = (e) => {
-      try {
-        setState(JSON.parse(e.data));
-      } catch {}
+    function connect() {
+      if (!active) return;
+      const url = new URL('/ws', window.location.href);
+      url.port = '8765';
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+      socket = new WebSocket(url);
+      socket.onopen = () => {
+        reconnectDelay = 500;
+      };
+      socket.onmessage = (event) => {
+        try {
+          setState(toOverlayState(JSON.parse(event.data)));
+        } catch (error) {
+          console.error('Unable to apply scoreboard update:', error);
+        }
+      };
+      socket.onerror = () => socket.close();
+      socket.onclose = () => {
+        if (!active) return;
+        reconnectTimer = window.setTimeout(connect, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, 5000);
+      };
+    }
+
+    connect();
+    return () => {
+      active = false;
+      window.clearTimeout(reconnectTimer);
+      socket?.close();
     };
-    return () => ws.close();
   }, []);
 
   return (
-    <div className="fixed bottom-0 left-0 w-full flex text-white pointer-events-none">
+    <div
+      className="fixed bottom-0 left-0 w-full flex text-white pointer-events-none"
+      style={{ display: state.visible ? undefined : 'none' }}
+    >
       <PlayerPanel player={state.p1} align="left" />
 
       {/* Center divider */}
